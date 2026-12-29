@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Daily Kern</title>
+<meta name="description" content="One badly kerned word a day. Drag the letters to fix the spacing, then see the typeface's answer.">
+<link rel="icon" href="data:,">
+<style>
+  @font-face { font-family: "Playfair Display"; src: url("fonts/PlayfairDisplay.ttf") format("truetype"); font-weight: 400 900; font-display: block; }
+  @font-face { font-family: "Fraunces"; src: url("fonts/Fraunces.ttf") format("truetype"); font-weight: 100 900; font-display: block; }
+  @font-face { font-family: "Inter"; src: url("fonts/Inter.ttf") format("truetype"); font-weight: 100 900; font-display: block; }
+  @font-face { font-family: "Libre Caslon Text"; src: url("fonts/LibreCaslonText.ttf") format("truetype"); font-weight: 400 700; font-display: block; }
+  @font-face { font-family: "Space Grotesk"; src: url("fonts/SpaceGrotesk.ttf") format("truetype"); font-weight: 300 700; font-display: block; }
+
+  :root { --ink: #111; --paper: #fff; --muted: #666; --spot: #D64545; --rule: #e2e2e2; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-text-size-adjust: 100%; }
+  main { max-width: 760px; min-height: 100vh; min-height: 100dvh; margin: 0 auto; padding: 14px max(14px, env(safe-area-inset-right)) 24px max(14px, env(safe-area-inset-left)); display: flex; flex-direction: column; }
+  header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  header h1 { margin: 0; font-size: 16px; font-weight: 700; }
+  header span { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  .stage { position: relative; height: clamp(200px, 42vh, 420px); display: flex; align-items: center; justify-content: center; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overflow: hidden; }
+  .word { position: relative; height: 1.2em; line-height: 1; transition: filter 0.2s ease; }
+  .word.squint { filter: blur(2.5px); }
+  .word > span { position: absolute; top: 0; height: 1.2em; white-space: pre; pointer-events: none; outline: none; }
+  .word > span.sel { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.14em; }
+  .word > span:focus-visible { text-decoration: underline; }
+  .answer { position: absolute; top: 0; left: 0; color: var(--spot); pointer-events: none; }
+  .answer > span { position: absolute; top: 0; white-space: pre; }
+
+  .hint { margin: 4px 0 8px; min-height: 1.4em; text-align: center; font-size: 14px; color: var(--muted); }
+  .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; }
+  button { font: inherit; font-size: 17px; color: var(--ink); background: none; border: 0; border-radius: 4px; min-width: 44px; min-height: 44px; padding: 10px 12px; cursor: pointer; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.25em; touch-action: manipulation; }
+  button.primary { font-weight: 700; text-decoration-thickness: 2px; }
+  button:disabled { opacity: 0.3; cursor: default; }
+  button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .nudge { margin-top: 4px; }
+  .controls { margin-top: 4px; }
+
+  .result { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--rule); text-align: center; }
+  .result[hidden] { display: none; }
+  .score { display: flex; align-items: baseline; justify-content: center; gap: 12px; flex-wrap: wrap; }
+  .num { font-size: 60px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .verdict { font-size: 19px; color: var(--spot); }
+  .note { margin: 6px 0 0; font-size: 14px; color: var(--muted); }
+  .marks { list-style: none; margin: 14px 0 4px; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+  .marks li { font-size: 14px; border: 1px solid var(--rule); border-radius: 4px; padding: 4px 8px; font-variant-numeric: tabular-nums; }
+  .marks li.hard { font-weight: 700; border-color: var(--ink); }
+  .meta { margin: 8px 0 0; font-size: 14px; color: var(--muted); min-height: 1.4em; }
+  .msg { margin: 10px 0 0; font-size: 14px; text-align: center; color: var(--muted); min-height: 1.4em; }
+  .msg:empty { display: none; }
+
+  @media (max-width: 380px) { .num { font-size: 48px; } }
+  @media (prefers-reduced-motion: reduce) { .word, .word.squint { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Daily Kern</h1>
+    <span id="day"></span>
+  </header>
+
+  <div class="stage" id="stage">
+    <div class="word" id="word" role="group" aria-label="The word to respace"></div>
+  </div>
+
+  <p class="hint" id="hint">Drag the middle letters. The first and last stay put.</p>
+
+  <div class="row nudge" id="nudgeRow">
+    <button type="button" id="nudgeLeft" disabled>← Nudge</button>
+    <button type="button" id="nudgeRight" disabled>Nudge →</button>
+  </div>
+
+  <div class="row controls" id="controlRow">
+    <button type="button" id="squint" aria-pressed="false">Squint</button>
+    <button type="button" id="lock" class="primary">Lock in</button>
+  </div>
+
+  <section class="result" id="result" hidden>
+    <div class="score">
+      <span class="num" id="num"></span>
+      <span class="verdict" id="verdict"></span>
+    </div>
+    <ul class="marks" id="marks"></ul>
+    <div class="row">
+      <button type="button" id="share" class="primary">Share</button>
+    </div>
+    <p class="meta" id="meta"></p>
+  </section>
+
+  <p class="msg" id="msg"></p>
+</main>
+
+<script src="scoring.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var S = window.DailyKernScore;
+  var FONT_MAX = 180;     // biggest font size in px
+  var STEP = 0.005;       // one nudge, in em
+  var BIG_STEP = 0.02;    // shift + arrow key, in em
+  var EPOCH = Date.UTC(2026, 11, 29); // day 1
+  var HIST_MAX = 30;
+  var KEY_STATE = 'dailykern.today';
+  var KEY_HIST = 'dailykern.history';
+
+  var FAM = {
+    PF: 'Playfair Display', FR: 'Fraunces', IN: 'Inter',
+    LC: 'Libre Caslon Text', SG: 'Space Grotesk'
+  };
+
+  // The 60 approved words: [word, typeface]
+  var RAW = [
+    ['AVOCADO','PF'], ['AVIARY','PF'], ['WAVER','PF'], ['PATIO','PF'], ['AWAY','PF'], ['VALLEY','PF'],
+    ['VOYAGE','PF'], ['LAWYER','PF'], ['ATLAS','PF'], ['YAWN','PF'], ['TRAVEL','PF'], ['TAWNY','PF'],
+    ['Tofu','FR'], ['FAVOUR','FR'], ['WATER','FR'], ['TWELVE','FR'], ['FLATTEN','FR'], ['LOTTERY','FR'],
+    ['AWFUL','FR'], ['WAFFLE','FR'], ['STAFF','FR'], ['OYSTER','FR'], ['KAYAK','FR'], ['PARTY','FR'],
+    ['WAVY','IN'], ['TAXI','IN'], ['LAVA','IN'], ['AVENUE','IN'], ['WATCH','IN'], ['VALUE','IN'],
+    ['TOWARD','IN'], ['TOWN','IN'], ['TAPE','IN'], ['KNAVE','IN'], ['AVIAN','IN'], ['FLAVOUR','IN'],
+    ['Tavern','LC'], ['LATER','LC'], ['RAVEN','LC'], ['OATH','LC'], ['AVOW','LC'], ['VALET','LC'],
+    ['YACHT','LC'], ['TOWER','LC'], ['FORTY','LC'], ['OATS','LC'], ['ROYAL','LC'], ['PAYOFF','LC'],
+    ['Yoyo','SG'], ['LAYER','SG'], ['TRAY','SG'], ['OVAL','SG'], ['TYPIST','SG'], ['FOYER','SG'],
+    ['MAYOR','SG'], ['ROVER','SG'], ['RAZOR','SG'], ['ENVOY','SG'], ['STYLE','SG'], ['YOGA','SG']
+  ];
+  var WORDS = RAW.map(function (p) { return { text: p[0], family: FAM[p[1]] }; });
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  // A fixed shuffle, so the typefaces come in a mixed order. Same for everyone.
+  var ORDER = (function () {
+    var a = [], i, rnd = mulberry32(20261229);
+    for (i = 0; i < WORDS.length; i++) a.push(i);
+    for (i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(rnd() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  })();
+
+  function todayInfo() {
+    var d = new Date();
+    var utc = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+    var n = Math.round((utc - EPOCH) / 864e5) + 1;
+    var slot = ((n - 1) % WORDS.length + WORDS.length) % WORDS.length;
+    var index = ORDER[slot];
+    return {
+      key: new Date(utc).toISOString().slice(0, 10),
+      number: n,
+      index: index,
+      seed: 1000 + index * 97
+    };
+  }
+
+  function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+  function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode: play still works */ } }
+
+  // Reads advances and kerning from the font itself at 1000px, then works in ems.
+  var ctx = document.createElement('canvas').getContext('2d');
+  function prepare(word, seed) {
+    var chars = Array.from(word.text);
+    ctx.font = '1000px "' + word.family + '"';
+    ctx.fontKerning = 'normal';
+    var adv = chars.map(function (c) { return ctx.measureText(c).width / 1000; });
+    var kern = [];
+    for (var i = 0; i < chars.length - 1; i++) {
+      var pair = ctx.measureText(chars[i] + chars[i + 1]).width / 1000;
+      kern.push(pair - adv[i] - adv[i + 1]);
+    }
+    // The typeface's answer: where each letter starts, kerned.
+    var xt = [0];
+    for (var j = 0; j < chars.length - 1; j++) xt.push(xt[j] + adv[j] + kern[j]);
+    // The bad start: each gap knocked out by a seeded amount, summing to zero so the ends match.
+    var rnd = mulberry32(seed);
+    var offs = [];
+    for (var k = 0; k < chars.length - 1; k++) offs.push((rnd() < 0.5 ? -1 : 1) * (0.08 + rnd() * 0.08));
+    var mean = offs.reduce(function (a, b) { return a + b; }, 0) / offs.length;
+    offs = offs.map(function (o) { return o - mean; });
+    var xs = [0];
+    for (var m = 0; m < chars.length - 1; m++) xs.push(xs[m] + (xt[m + 1] - xt[m]) + offs[m]);
+    return {
+      chars: chars, adv: adv, kern: kern, xt: xt, xs: xs, family: word.family,
+      width: xt[xt.length - 1] + adv[adv.length - 1]
+    };
+  }
+
+  // DOM
+  var stage = document.getElementById('stage');
+  var wordEl = document.getElementById('word');
+  var hintEl = document.getElementById('hint');
+  var nudgeRow = document.getElementById('nudgeRow');
+  var nudgeLeft = document.getElementById('nudgeLeft');
+  var nudgeRight = document.getElementById('nudgeRight');
+  var controlRow = document.getElementById('controlRow');
+  var squintBtn = document.getElementById('squint');
+  var lockBtn = document.getElementById('lock');
+  var resultEl = document.getElementById('result');
+  var numEl = document.getElementById('num');
+  var verdictEl = document.getElementById('verdict');
+  var marksEl = document.getElementById('marks');
+  var shareBtn = document.getElementById('share');
+  var metaEl = document.getElementById('meta');
+  var msgEl = document.getElementById('msg');
+  var dayEl = document.getElementById('day');
+
+  // Game state
+  var info = null, w = null, letters = [], sel = -1, drag = null, locked = false, FS = 100;
+  var lastRes = null;
+
+  function isEnd(i) { return i === 0 || i === w.chars.length - 1; }
+
+  function layout() {
+    if (!w) return;
+    var maxW = stage.clientWidth * 0.94;
+    var maxH = stage.clientHeight / 1.25;
+    FS = Math.max(20, Math.min(FONT_MAX, maxW / w.width, maxH));
+    wordEl.style.fontSize = FS + 'px';
+    wordEl.style.fontFamily = '"' + w.family + '"';
+    wordEl.style.width = w.width + 'em';
+    for (var i = 0; i < letters.length; i++) letters[i].style.left = w.xp[i] + 'em';
+  }
+
+  function setPos(i, x) {
+    var lo = w.xp[0], hi = w.xp[w.xp.length - 1];
+    w.xp[i] = Math.max(lo, Math.min(hi, x));
+    letters[i].style.left = w.xp[i] + 'em';
+  }
+
+  // The letter nearest the finger, so a press always picks up something on the word.
+  // Middle letters only. Presses well off the word clear the selection.
+  function letterAt(clientX, clientY) {
+    var r = wordEl.getBoundingClientRect();
+    if (clientY < r.top - 0.6 * FS || clientY > r.bottom + 0.6 * FS) return -1;
+    var x = (clientX - r.left) / FS;
+    var last = w.chars.length - 1;
+    if (x < w.xp[0] - 0.6 || x > w.xp[last] + w.adv[last] + 0.6) return -1;
+    var best = -1, bestD = Infinity;
+    for (var i = 1; i < last; i++) {
+      var d = Math.abs(x - (w.xp[i] + w.adv[i] / 2));
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    return best;
+  }
+
+  function nudge(delta) {
+    if (locked || sel < 0 || isEnd(sel)) return;
+    setPos(sel, w.xp[sel] + delta);
+  }
+
+  function select(i) {
+    sel = i;
+    letters.forEach(function (el, k) { el.classList.toggle('sel', k === i); });
+    var off = locked || i < 0;
+    nudgeLeft.disabled = off;
+    nudgeRight.disabled = off;
+  }
+
+  function holdToRepeat(btn, dir) {
+    var t = null, r = null;
+    function stop() { clearTimeout(t); clearInterval(r); t = r = null; }
+    btn.addEventListener('pointerdown', function (e) {
+      if (locked || sel < 0) return;
+      e.preventDefault();
+      nudge(dir * STEP);
+      t = setTimeout(function () { r = setInterval(function () { nudge(dir * STEP); }, 40); }, 350);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { btn.addEventListener(ev, stop); });
+    btn.addEventListener('click', function (e) { e.preventDefault(); });
+  }
+  holdToRepeat(nudgeLeft, -1);
+  holdToRepeat(nudgeRight, 1);
+
+  document.addEventListener('keydown', function (e) {
+    if (locked || sel < 0) return;
+    var d = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    nudge(d * (e.shiftKey ? BIG_STEP : STEP));
+  });
+
+  // One set of pointer handlers on the stage. Touch on a letter drags it, relative to where it was.
+  stage.addEventListener('pointerdown', function (e) {
+    if (locked || !w) return;
+    var i = letterAt(e.clientX, e.clientY);
+    if (i < 0) { select(-1); return; }
+    e.preventDefault();
+    stage.setPointerCapture(e.pointerId);
+    drag = { i: i, id: e.pointerId, x0: e.clientX, p0: w.xp[i] };
+    letters[i].classList.add('dragging');
+    select(i);
+  });
+  stage.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    setPos(drag.i, drag.p0 + (e.clientX - drag.x0) / FS);
+  });
+  function endDrag(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    letters[drag.i].classList.remove('dragging');
+    drag = null;
+  }
+  stage.addEventListener('pointerup', endDrag);
+  stage.addEventListener('pointercancel', endDrag);
+
+  function gapsNow() {
+    var out = [];
+    for (var i = 0; i < w.chars.length - 1; i++) {
+      out.push({
+        label: w.chars[i] + w.chars[i + 1],
+        errEm: (w.xp[i + 1] - w.xp[i]) - (w.xt[i + 1] - w.xt[i]),
+        kernEm: w.kern[i]
+      });
+    }
+    return out;
+  }
+
+  function build(saved) {
+    wordEl.innerHTML = '';
+    wordEl.classList.remove('locked', 'squint');
+    squintBtn.setAttribute('aria-pressed', 'false');
+    letters = [];
+    sel = -1; drag = null; locked = false;
+    w = prepare(WORDS[info.index], info.seed);
+    w.xp = saved ? saved.slice() : w.xs.slice();
+
+    w.chars.forEach(function (c, i) {
+      var span = document.createElement('span');
+      span.textContent = c;
+      span.setAttribute('aria-label', c);
+      if (!isEnd(i)) span.tabIndex = 0;
+      wordEl.appendChild(span);
+      letters.push(span);
+    });
+
+    layout();
+    select(-1);
+    resultEl.hidden = true;
+    nudgeRow.hidden = false;
+    controlRow.hidden = false;
+    lockBtn.disabled = false;
+    hintEl.textContent = 'Drag the middle letters. The first and last stay put.';
+  }
+
+  function loadHist() {
+    var h = load(KEY_HIST);
+    return Array.isArray(h) ? h : [];
+  }
+
+  function addHistory(day, score) {
+    var h = loadHist();
+    if (h.some(function (x) { return x.d === day; })) return;
+    h.push({ d: day, s: score });
+    while (h.length > HIST_MAX) h.shift();
+    save(KEY_HIST, h);
+  }
+
+  function historyLine() {
+    var h = loadHist();
+    if (!h.length) return '';
+    var sum = h.reduce(function (a, x) { return a + x.s; }, 0);
+    return 'Average of your last ' + h.length + (h.length === 1 ? ' day' : ' days') + ': ' + Math.round(sum / h.length) + '.';
+  }
+
+  function showResult(res) {
+    numEl.textContent = res.score;
+    verdictEl.textContent = res.verdict;
+    marksEl.innerHTML = '';
+    res.detail.forEach(function (d) {
+      var li = document.createElement('li');
+      li.textContent = d.label + ' ' + d.score;
+      if (d.hard) li.className = 'hard';
+      marksEl.appendChild(li);
+    });
+    metaEl.textContent = historyLine();
+    resultEl.hidden = false;
+  }
+
+  // Lock in. Answer layer starts over your letters and slides to the typeface's answer.
+  function lockIn(restored) {
+    if (locked) return;
+    locked = true; drag = null; select(-1);
+    var res = S.scoreWord(gapsNow());
+    lastRes = res;
+
+    var layer = document.createElement('div');
+    layer.className = 'answer';
+    layer.setAttribute('aria-hidden', 'true');
+    var spans = w.chars.map(function (c, i) {
+      var s = document.createElement('span');
+      s.textContent = c;
+      s.style.left = (restored ? w.xt[i] : w.xp[i]) + 'em';
+      layer.appendChild(s);
+      return s;
+    });
+    wordEl.appendChild(layer);
+    wordEl.classList.add('locked');
+    nudgeRow.hidden = true;
+    controlRow.hidden = true;
+    hintEl.textContent = 'Your letters are in black. The typeface’s answer is in red.';
+
+    if (!restored) {
+      save(KEY_STATE, { day: info.key, xp: w.xp });
+      addHistory(info.key, res.score);
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () {
+          spans.forEach(function (s, i) {
+            s.style.transition = 'left 0.7s cubic-bezier(.2,.7,.2,1)';
+            s.style.left = w.xt[i] + 'em';
+          });
+        });
+      });
+    } else {
+      spans.forEach(function (s, i) { s.style.left = w.xt[i] + 'em'; });
+    }
+    showResult(res);
+  }
+
+  function shareText() {
+    var blocks = lastRes.detail.map(function (d) {
+      return d.score >= 80 ? '🟩' : d.score >= 50 ? '🟨' : '🟥';
+    }).join('');
+    var url = location.origin + location.pathname;
+    return 'Daily Kern #' + info.number + ' · ' + lastRes.score + ' · ' + lastRes.verdict + '\n' + blocks + '\n' + url;
+  }
+
+  function say(text) { msgEl.textContent = text; }
+
+  // Events
+  squintBtn.addEventListener('click', function () {
+    var on = !wordEl.classList.contains('squint');
+    wordEl.classList.toggle('squint', on);
+    squintBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+
+  lockBtn.addEventListener('click', function () { lockIn(false); });
+
+  shareBtn.addEventListener('click', function () {
+    if (!lastRes) return;
+    var text = shareText();
+    if (navigator.share) {
+      navigator.share({ text: text }).catch(function () {});
+    } else if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(
+        function () { say('Copied. Paste it anywhere.'); },
+        function () { say(text); }
+      );
+    } else {
+      say(text);
+    }
+  });
+
+  window.addEventListener('resize', layout);
+
+  // Start
+  function start() {
+    info = todayInfo();
+    dayEl.textContent = 'Day ' + info.number;
+    var word = WORDS[info.index];
+    document.fonts.load('1000px "' + word.family + '"', word.text).then(function () {
+      build(null);
+      var st = load(KEY_STATE);
+      if (st && st.day === info.key && Array.isArray(st.xp) && st.xp.length === w.chars.length) {
+        build(st.xp);
+        lockIn(true);
+      }
+    }, function () {
+      say('The font did not load. Check the fonts folder sits next to this page.');
+    });
+  }
+
+  start();
+})();
+</script>
+</body>
+</html>
